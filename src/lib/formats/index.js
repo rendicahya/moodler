@@ -3,6 +3,7 @@ import { importGift, exportGift } from './gift.js';
 import { importAiken, exportAiken } from './aiken.js';
 import { importClozeText } from './cloze.js';
 import { exportExamview } from './examview.js';
+import { exportBlackboard } from './blackboard.js';
 
 export const FORMATS = [
   {
@@ -23,6 +24,17 @@ export const FORMATS = [
     description: 'For ExamView Test Generator: File → Import → ExamView XML. Keeps the text, answers, general feedback, bold, italic, sub- and superscript, but not pictures.',
     import: null,
     export: exportExamview,
+  },
+  {
+    id: 'blackboard',
+    label: 'Blackboard / ANGEL',
+    suffix: '-blackboard',
+    ext: 'zip',
+    mime: 'application/zip',
+    description:
+      'A question pool for Blackboard Learn 7.1–9.0 (Course Tools → Pool Manager → Import) and ANGEL 7.4. Keeps the text, formatting, answers, points and feedback. Cloze, select missing words and drag and drop questions are left out.',
+    import: null,
+    export: exportBlackboard,
   },
   {
     id: 'gift',

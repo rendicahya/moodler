@@ -8,7 +8,8 @@
   import { TYPE_ICONS } from '../../lib/icons.js';
   import { FORMATS, FORMAT_MAP } from '../../lib/formats/index.js';
   import { app, library, closeModal, openModal, notify, markBackedUp, select } from '../../lib/store.svelte.js';
-  import { downloadText, slugify } from '../../lib/download.js';
+  import { downloadText, downloadBlob, slugify } from '../../lib/download.js';
+  import { blackboardZip } from '../../lib/formats/blackboard.js';
 
   const exportable = FORMATS.filter((f) => f.export);
   let format = $state(localStorageGet('mqe.exportFormat') || 'xml');
@@ -104,8 +105,11 @@
   }
 
   function download() {
-    const name = filename.trim() || defaultName;
-    downloadText(output.text, name, fmt.mime);
+    let name = filename.trim() || defaultName;
+    if (output.files) {
+      if (!/\.zip$/i.test(name)) name += '.zip';
+      downloadBlob(new Blob([blackboardZip(output.files)], { type: 'application/zip' }), name);
+    } else downloadText(output.text, name, fmt.mime);
     // A full JSON or Moodle XML file can restore the whole quiz, so it counts as a backup when it is the only quiz.
     if ((format === 'json' || format === 'xml') && questions.length === app.quiz.questions.length && library.quizzes.length < 2) markBackedUp();
     notify(`Downloaded ${name}.`, 'success');
@@ -124,7 +128,7 @@
   const formatSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`);
 </script>
 
-<Modal title="Export questions" subtitle={format === 'examview' ? 'Download a file you can import into ExamView Test Generator.' : 'Download a file you can import into Moodle’s question bank (Question bank → Import).'} width="860px" onclose={closeModal}>
+<Modal title="Export questions" subtitle={format === 'examview' ? 'Download a file you can import into ExamView Test Generator.' : format === 'blackboard' ? 'Download a ZIP package you can import as a question pool into Blackboard Learn or ANGEL.' : 'Download a file you can import into Moodle’s question bank (Question bank → Import).'} width="860px" onclose={closeModal}>
   <div class="format-pick">
     <div class="formats" role="radiogroup" aria-label="Format">
       {#each exportable as f}
@@ -165,7 +169,7 @@
           bind:value={examviewType}
         />
       </div>
-    {:else if format !== 'aiken' && format !== 'json'}
+    {:else if format !== 'aiken' && format !== 'json' && format !== 'blackboard'}
       <Switch bind:checked={app.quiz.includeCategory} label="Include category" />
     {/if}
   </div>
@@ -274,7 +278,7 @@
 
   {#snippet footer()}
     <button class="btn btn-ghost pdf-link" title="A paper version to print or download as a Word (.docx) or PDF file" onclick={() => openModal('print')}><FileDown size={16} /> Word / PDF / print…</button>
-    <button class="btn" onclick={copy} disabled={!questions.length || !output.text}>
+    <button class="btn" onclick={copy} hidden={!!output.files} disabled={!questions.length || !output.text}>
       {#if copied}<Check size={16} /> Copied{:else}<Copy size={16} /> Copy{/if}
     </button>
     <button class="btn btn-primary" onclick={download} disabled={!questions.length || !output.text.trim()}><Download size={16} /> Download</button>
@@ -289,7 +293,7 @@
   }
   .formats {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
   @media (max-width: 560px) {

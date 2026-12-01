@@ -55,6 +55,7 @@
       <li>Export to <strong>Moodle XML</strong> for full fidelity. In Moodle, go to <em>Question bank → Import</em>, choose the same format and upload the file.</li>
       <li><strong>GIFT</strong> and <strong>Aiken</strong> are plain-text formats that only support some question types; unsupported questions are listed when exporting.</li>
       <li><strong>ExamView XML</strong> is for ExamView Test Generator (File → Import → ExamView XML), as a test or as a question bank.</li>
+      <li><strong>Blackboard / ANGEL</strong> downloads a question pool package (ZIP) for Blackboard Learn 7.1–9.0 (Course Tools → Pool Manager → Import) and ANGEL 7.4. Import the ZIP as it is.</li>
       <li>Images pasted or inserted into the editor are embedded in Moodle XML exports. Large images are made smaller automatically; the notification has a button to keep the original.</li>
       <li>The <strong>question bank</strong> button next to <em>Add question</em> (Alt+B) copies questions from your other quizzes into this one.</li>
       <li>Right-click a question in the list, or the editor outside a text field, for its actions. Right-click an image in the editor or the live preview to export it, in its original format or as PNG, JPEG or WebP.</li>
