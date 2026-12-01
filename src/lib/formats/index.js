@@ -3,6 +3,8 @@ import { importGift, exportGift } from './gift.js';
 import { importAiken, exportAiken } from './aiken.js';
 import { importClozeText } from './cloze.js';
 import { exportExamview } from './examview.js';
+import { importRtf } from './rtf.js';
+import { importLmsZip } from './lms.js';
 
 export const FORMATS = [
   {
@@ -54,6 +56,24 @@ export const FORMATS = [
     export: null,
   },
   {
+    id: 'rtf',
+    label: 'ExamView RTF',
+    ext: 'rtf',
+    mime: 'application/rtf',
+    description: 'A test exported from ExamView as Rich Text Format, with numbered questions and "ANS:" lines. Pictures are kept.',
+    import: importRtf,
+    export: null,
+  },
+  {
+    id: 'lms',
+    label: 'Blackboard / ANGEL (ZIP)',
+    ext: 'zip',
+    binary: true,
+    description: 'A question pool or test package exported for Blackboard (6.0–9.x) or ANGEL / WebCT, as a ZIP file. Pictures are kept.',
+    import: importLmsZip,
+    export: null,
+  },
+  {
     id: 'json',
     label: 'Project (JSON)',
     ext: 'json',
@@ -94,6 +114,7 @@ export function looksLikeQuestions(text) {
 export function detectFormat(text, filename = '') {
   const t = text.replace(/^﻿/, '').trimStart();
   const ext = filename.split('.').pop().toLowerCase();
+  if (ext === 'rtf' || t.startsWith('{\\rtf')) return 'rtf';
   if (ext === 'xml' || t.startsWith('<?xml') || /^<quiz[\s>]/.test(t)) return 'xml';
   // Moodle XML pasted from an AI chat, inside a code block or after a sentence.
   if (/<quiz[\s>][\s\S]*<\/quiz>/.test(t)) return 'xml';

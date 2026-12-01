@@ -35,13 +35,15 @@
     }
   }
 
-  const detected = $derived(text.trim() ? detectFormat(text, filename) : null);
-  const effective = $derived(format === 'auto' ? detected : format);
+  // A ZIP package (Blackboard, ANGEL) is read as bytes, not text.
+  let bytes = $state.raw(null);
+  const detected = $derived(bytes ? 'lms' : text.trim() ? detectFormat(text, filename) : null);
+  const effective = $derived(bytes ? 'lms' : format === 'auto' ? detected : format);
 
   const parsed = $derived.by(() => {
-    if (!text.trim() || !effective) return null;
+    if ((!bytes && !text.trim()) || !effective) return null;
     try {
-      return { result: FORMAT_MAP[effective].import(text) };
+      return { result: FORMAT_MAP[effective].import(bytes ?? text) };
     } catch (e) {
       return { error: e.message };
     }
@@ -50,7 +52,13 @@
   async function readFile(file) {
     if (!file) return;
     filename = file.name;
-    text = await file.text();
+    if (/\.zip$/i.test(file.name)) {
+      bytes = new Uint8Array(await file.arrayBuffer());
+      text = '';
+    } else {
+      bytes = null;
+      text = await file.text();
+    }
   }
 
   // Opened by pasting outside a text field: start with what was pasted.
@@ -74,7 +82,7 @@
     if (!parsed?.result) return;
     const n = applyImport(parsed.result, mode, filename, review && effective !== 'json');
     closeModal();
-    if (!parsed.result.quizzes) notify(`Imported ${n} question${n === 1 ? '' : 's'} from ${FORMAT_MAP[effective].label}${mode === 'new' ? ' as a new quiz' : ''}.`, 'success');
+    if (!parsed.result.quizzes) notify(`Imported ${n} question${n === 1 ? '' : 's'} from ${parsed.result.format ?? FORMAT_MAP[effective].label}${mode === 'new' ? ' as a new quiz' : ''}.`, 'success');
     const long = (parsed.result.questions ?? []).filter((q) => correctIsLongest(normalizeQuestion(q, app.quiz.defaults))).length;
     if (long)
       notify(
@@ -110,7 +118,7 @@
     <div class="field fmt">
       <select class="select select-sm" bind:value={format} aria-label="Format">
         <option value="auto">Auto-detect format{detected ? ` (${FORMAT_MAP[detected].label})` : ''}</option>
-        {#each FORMATS.filter((f) => f.import) as f}<option value={f.id}>{f.label}</option>{/each}
+        {#each FORMATS.filter((f) => f.import && !f.binary) as f}<option value={f.id}>{f.label}</option>{/each}
       </select>
     </div>
   </div>
@@ -127,21 +135,21 @@
       {#if filename}
         <FileText size={28} />
         <strong>{filename}</strong>
-        <span class="hint">{text.length.toLocaleString()} characters</span>
+        <span class="hint">{bytes ? `${Math.round(bytes.length / 1024).toLocaleString()} KB` : `${text.length.toLocaleString()} characters`}</span>
       {:else}
         <Upload size={28} />
         <strong>Drop a file here</strong>
-        <span class="hint">Moodle XML (.xml), GIFT / Aiken (.txt, .gift) or project (.json)</span>
+        <span class="hint">Moodle XML (.xml), GIFT / Aiken (.txt, .gift), ExamView RTF (.rtf), Blackboard or ANGEL package (.zip) or project (.json)</span>
       {/if}
       <button class="btn btn-sm" onclick={() => fileInput.click()}>Choose file…</button>
-      <input bind:this={fileInput} type="file" accept=".xml,.txt,.gift,.json,.aiken,text/*" hidden onchange={(e) => readFile(e.currentTarget.files[0])} />
+      <input bind:this={fileInput} type="file" accept=".xml,.txt,.gift,.json,.aiken,.rtf,.zip,text/*" hidden onchange={(e) => readFile(e.currentTarget.files[0])} />
     </div>
   {:else}
     <textarea
       class="textarea mono"
       rows="12"
       bind:value={text}
-      oninput={() => (filename = '')}
+      oninput={() => ((filename = ''), (bytes = null))}
       data-autofocus={app.modalProps.paste || undefined}
       placeholder={'::Capital:: What is the capital of France? {=Paris ~London ~Berlin}\n\nThe sky is blue. {T}'}
       spellcheck="false"
@@ -157,7 +165,7 @@
         <div class="msg {r.questions.length ? 'ok' : 'error'}">
           {#if r.questions.length}<CircleCheck size={16} />{:else}<TriangleAlert size={16} />{/if}
           <span>
-            Found <strong>{r.questions.length}</strong> question{r.questions.length === 1 ? '' : 's'} ({FORMAT_MAP[effective].label}){counts.length ? ':' : '.'}
+            Found <strong>{r.questions.length}</strong> question{r.questions.length === 1 ? '' : 's'} ({r.format ?? FORMAT_MAP[effective].label}){counts.length ? ':' : '.'}
             {#each counts as [type, n], i}{i ? ', ' : ' '}{n} {TYPE_MAP[type]?.label.toLowerCase() ?? type}{/each}
             {#if r.quizzes}
               <br />This is a backup of {r.quizzes.length} quiz{r.quizzes.length === 1 ? '' : 'zes'}. Each will be added to your quiz list; your current quizzes are kept.
