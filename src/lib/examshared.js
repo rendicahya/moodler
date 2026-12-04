@@ -1,5 +1,13 @@
 // What the teacher's side and the students' exam page share: a seeded random order, so each student gets their own
-// order of questions and answers, and the same one again when the page is reloaded.
+// order of questions and answers, and the same one again when the page is reloaded. Also the violation limit.
+
+/** Aegis stops the exam at this many violations when the QR code doesn't say; 0 means no limit. */
+export const DEFAULT_MAX_VIOLATIONS = 3;
+/** The largest limit Aegis accepts in the QR code. */
+export const MAX_VIOLATIONS_LIMIT = 99;
+
+/** The entry Aegis left in an attempt's violations when it stopped the exam at the limit, if it did. */
+export const stopEntry = (attempt) => (attempt?.violations ?? []).find((v) => v?.stop) ?? null;
 
 export function hashString(s) {
   let h = 0x811c9dc5;

@@ -10,7 +10,9 @@
   import { watchUser, signIn, cloudErrorMessage } from '../../lib/cloud.js';
   import { examAccess, checkExamAccess } from '../../lib/examaccess.svelte.js';
   import * as cloud from '../../lib/examcloud.js';
-  import { buildExam, parseRoster, resultRows, resultSheets, STATUS_TEXT, EXAM_TYPES } from '../../lib/examsession.js';
+  import { buildExam, parseRoster, resultRows, resultSheets, STATUS_TEXT, EXAM_TYPES, DEFAULT_MAX_VIOLATIONS, MAX_VIOLATIONS_LIMIT } from '../../lib/examsession.js';
+
+  const violationLimitText = (m) => (m ? `stops at ${m} violation${m === 1 ? '' : 's'}` : 'no violation limit');
   import { encryptForAegis, quitPasswordProof, QUIT_PASSWORD_MIN } from '../../lib/qrcrypt.js';
   import { writeXlsx, readXlsx } from '../../lib/xlsx.js';
   import { downloadBlob, slugify } from '../../lib/download.js';
@@ -95,7 +97,7 @@
     const all = await loadAllQuizzes();
     quizzes = all.map((x) => (x.id === library.activeId ? { ...x, quiz: app.quiz, name: app.quiz.name || x.name } : x));
     const active = quizzes.find((q) => q.id === library.activeId) ?? quizzes[0];
-    form = { title: active?.name ?? '', quizId: active?.id ?? null, classId: '', restricted: true, minutes: 60, shuffleQuestions: true, shuffleAnswers: true, password: '' };
+    form = { title: active?.name ?? '', quizId: active?.id ?? null, classId: '', restricted: true, minutes: 60, shuffleQuestions: true, shuffleAnswers: true, password: '', maxViolations: DEFAULT_MAX_VIOLATIONS };
     view = { kind: 'new' };
   }
 
@@ -104,6 +106,8 @@
     const minutes = Math.round(Number(form.minutes));
     if (!(minutes > 0 && minutes <= 24 * 60)) return (error = 'Enter a time limit between 1 and 1440 minutes.');
     if (form.password.length < QUIT_PASSWORD_MIN) return (error = `The supervisor password needs at least ${QUIT_PASSWORD_MIN} characters.`);
+    const maxViolations = Number(form.maxViolations);
+    if (!(Number.isInteger(maxViolations) && maxViolations >= 0 && maxViolations <= MAX_VIOLATIONS_LIMIT)) return (error = `Enter a violation limit between 0 and ${MAX_VIOLATIONS_LIMIT}.`);
     const roster = chosenClass && form.restricted && chosenClass.students.length ? chosenClass.students : null;
     const id = await run('Creating the exam', async () =>
       cloud.createExam(
@@ -116,6 +120,7 @@
           duration: minutes * 60,
           shuffleQuestions: form.shuffleQuestions,
           shuffleAnswers: form.shuffleAnswers,
+          maxViolations,
           quit: await quitPasswordProof(form.password),
         },
         built,
@@ -139,7 +144,7 @@
   const rows = $derived(exam ? resultRows(exam, key, attempts, roster, now) : []);
   const summary = $derived.by(() => {
     const started = rows.filter((r) => r.attempt);
-    const finished = rows.filter((r) => r.status === 'submitted' || r.status === 'time-up');
+    const finished = rows.filter((r) => r.status === 'submitted' || r.status === 'time-up' || r.status === 'stopped');
     const avg = finished.length ? finished.reduce((s, r) => s + r.percent, 0) / finished.length : null;
     return { started: started.length, working: rows.filter((r) => r.status === 'working').length, finished: finished.length, listed: roster.length, avg };
   });
@@ -223,7 +228,9 @@
     const url = new URL(`exam.html#${exam.id}`, location.href).href;
     // Kept short, so the code is less dense: the page shows the title, and Aegis knows a Moodler exam by its address.
     if (!quit) return (error = 'This exam has no supervisor password. Make a new exam.');
-    const text = await encryptForAegis({ v: 2, u: url, p: quit });
+    // m: the violation limit, left out at Aegis's default (and for exams made before there was one).
+    const m = exam.maxViolations ?? DEFAULT_MAX_VIOLATIONS;
+    const text = await encryptForAegis({ v: 2, u: url, p: quit, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
     qr = renderSVG(text, { ecc: 'L', border: 2, pixelSize: 10 });
     // On the projector, show nothing but the code: full screen, and the tab named after the exam.
     savedTitle = document.title;
@@ -368,6 +375,10 @@
               <label for="ex-pw">Supervisor password * (at least {QUIT_PASSWORD_MIN} characters)</label>
               <input id="ex-pw" class="input" type="text" autocomplete="off" bind:value={form.password} placeholder="To leave Aegis or go on after a violation" />
             </div>
+            <div class="field">
+              <label for="ex-viol">Stop the exam at this many violations (0: never)</label>
+              <input id="ex-viol" class="input" type="number" min="0" max={MAX_VIOLATIONS_LIMIT} bind:value={form.maxViolations} />
+            </div>
           </div>
           <div class="switches">
             {#if chosenClass}
@@ -391,7 +402,7 @@
           <div class="head">
             <div>
               <h3>{exam.title} <span class="badge {stateClass(exam)}">{examState(exam)}</span></h3>
-              <p class="muted">{exam.count} questions · {Math.round(exam.duration / 60)} minutes{exam.className ? ` · ${exam.className}` : ''}{exam.restricted ? ' (class list only)' : ''} · from {exam.quiz || 'a quiz'} · created {when(exam.created)}</p>
+              <p class="muted">{exam.count} questions · {Math.round(exam.duration / 60)} minutes{exam.className ? ` · ${exam.className}` : ''}{exam.restricted ? ' (class list only)' : ''} · {violationLimitText(exam.maxViolations ?? DEFAULT_MAX_VIOLATIONS)} · from {exam.quiz || 'a quiz'} · created {when(exam.created)}</p>
             </div>
           </div>
           <div class="actions left">
@@ -424,7 +435,7 @@
                     <td>{n + 1}</td>
                     <td>{r.nim}</td>
                     <td><div>{r.name}</div><div class="muted small">{r.email}</div></td>
-                    <td><span class="status {r.status}">{STATUS_TEXT[r.status]}</span>{#if r.late}<span class="muted small"> late</span>{/if}</td>
+                    <td><span class="status {r.status}" title={r.stopped ? `Stopped by Aegis at the violation limit, ${new Date(r.stopped.t).toLocaleTimeString()}: ${r.stopped.r}` : undefined}>{STATUS_TEXT[r.status]}</span>{#if r.late}<span class="muted small"> late</span>{/if}</td>
                     <td class="num">{r.attempt ? `${r.answered}/${exam.count}` : ''}</td>
                     <td class="num">{r.attempt ? `${r.score}/${r.max}` : ''}</td>
                     <td class="num">{r.attempt ? r.percent : ''}</td>
@@ -697,6 +708,10 @@
   }
   .status.time-up {
     color: var(--warning, #b45309);
+    font-weight: 600;
+  }
+  .status.stopped {
+    color: var(--danger, #b91c1c);
     font-weight: 600;
   }
   .field-label {

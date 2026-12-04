@@ -4,7 +4,7 @@
   // phone while there is no connection; the answer key never comes here, the teacher's Moodler marks the answers.
   import { onMount } from 'svelte';
   import * as cloud from '../lib/examcloud.js';
-  import { studentOrder } from '../lib/examshared.js';
+  import { studentOrder, stopEntry, DEFAULT_MAX_VIOLATIONS } from '../lib/examshared.js';
   import { sanitizeHtml } from '../lib/sanitize.js';
 
   const examId = decodeURIComponent(location.hash.slice(1));
@@ -63,6 +63,25 @@
     tellAegis();
   });
   window.aegisState = () => (phase === 'run' ? (unsent ? 'pending' : 'running') : phase === 'done' ? (allSent ? 'sent' : 'pending') : phase);
+
+  // Aegis reports each violation, and stops the exam at the teacher's limit (it then covers the page, which stays
+  // to send the answers). Its calls can come before the attempt is loaded, so they wait for it.
+  const STOPPED = 'Ujian dihentikan karena batas pelanggaran tercapai.';
+  let listening = false;
+  const queued = [];
+  function violation(reason) {
+    if (phase === 'run') cloud.reportViolation(examId, user.uid, reason).catch(() => {});
+  }
+  function stop(reason) {
+    if (phase === 'run') finished(STOPPED, false, reason);
+  }
+  window.aegisViolation = (reason) => (listening ? violation(reason) : queued.push([violation, reason]));
+  window.aegisStopped = (reason) => (listening ? stop(reason) : queued.push([stop, reason]));
+  function listen() {
+    listening = true;
+    for (const [handle, reason] of queued.splice(0)) handle(reason);
+  }
+  const limit = $derived(bridge?.maxViolations ?? exam?.maxViolations ?? DEFAULT_MAX_VIOLATIONS);
 
   function fail(text) {
     phase = 'error';
@@ -137,14 +156,17 @@
     offset = Number(localStorage.getItem(`exam-offset-${examId}`)) || offset;
     now = Date.now();
     answers = { ...(attempt.answers ?? {}) };
-    if (attempt.submitted) return finished('Anda sudah menyelesaikan ujian ini.', true);
-    if (exam.ended) return finished('Ujian telah diakhiri oleh pengawas.', true);
+    if (attempt.submitted || exam.ended) {
+      const done = finished(stopEntry(attempt) ? STOPPED : attempt.submitted ? 'Anda sudah menyelesaikan ujian ini.' : 'Ujian telah diakhiri oleh pengawas.', true);
+      listen();
+      return done;
+    }
     message = 'Memuat soal…';
     const all = await cloud.loadItems(examId, exam.parts);
     items = studentOrder(all, `${examId}/${user.uid}`, exam);
     at = Math.min(Number(sessionStorage.getItem(`exam-at-${examId}`)) || 0, items.length - 1);
     phase = 'run';
-    window.aegisViolation = (reason) => cloud.reportViolation(examId, user.uid, reason).catch(() => {});
+    listen();
     cloud.watchExamForStudent(examId, (e) => {
       exam = e;
       if (e.ended && phase === 'run') finished('Ujian telah diakhiri oleh pengawas.', true);
@@ -193,12 +215,13 @@
     window.scrollTo(0, 0);
   }
 
-  async function finished(reason, already = false) {
+  /** Ends the exam on this page. `stopReason`: Aegis stopped it at the violation limit. */
+  async function finished(reason, already = false, stopReason = null) {
     for (const id of Object.keys(timers)) save(id);
     phase = 'done';
     doneReason = reason;
     confirming = false;
-    if (!already) track(cloud.finishAttempt(examId, user.uid));
+    if (!already) track(stopReason == null ? cloud.finishAttempt(examId, user.uid) : cloud.stopAttempt(examId, user.uid, stopReason));
     await cloud.allSent().catch(() => {});
     allSent = true;
   }
@@ -246,7 +269,7 @@
         <dt>Jumlah soal</dt><dd>{exam.count}</dd>
         <dt>Waktu</dt><dd>{Math.round(exam.duration / 60)} menit</dd>
       </dl>
-      <p class="note">Waktu mulai berjalan saat Anda menekan Mulai. HP ini hanya bisa dipakai oleh satu mahasiswa untuk ujian ini. Jika nama atau akun di atas bukan milik Anda, keluar dari Aegis dan pindai ulang.</p>
+      <p class="note">{limit > 0 ? `Ujian dihentikan otomatis setelah ${limit} pelanggaran (misalnya keluar dari aplikasi). ` : ''}Waktu mulai berjalan saat Anda menekan Mulai. HP ini hanya bisa dipakai oleh satu mahasiswa untuk ujian ini. Jika nama atau akun di atas bukan milik Anda, keluar dari Aegis dan pindai ulang.</p>
       <button class="btn primary big" disabled={busy} onclick={join}>{busy ? 'Memulai…' : 'Mulai ujian'}</button>
     </div>
   {:else if phase === 'run' && item}

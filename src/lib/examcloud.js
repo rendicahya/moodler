@@ -2,12 +2,14 @@
 //
 //   users/{uid}/classes/{classId}        name, students: [{ nim, name, email }], updated
 //   exams/{examId}                       owner, title, quiz, className, duration (seconds), count, parts,
-//                                        shuffleQuestions, shuffleAnswers, restricted, joining, ended, created, opened
+//                                        shuffleQuestions, shuffleAnswers, maxViolations (Aegis stops the exam at
+//                                        that many; 0 never), restricted, joining, ended, created, opened
 //   exams/{examId}/parts/{n}             data: part of the items as JSON (see examsession.js); a document holds 1 MiB
 //   exams/{examId}/private/key           key (the answer key), quit (the supervisor password, see qrcrypt.js): teacher only
 //   exams/{examId}/roster/{email}        nim, name: the class list, when only listed students may join
 //   exams/{examId}/devices/{deviceId}    uid: the one student who took the exam on that phone
-//   exams/{examId}/attempts/{uid}        email, name, device, platform, startedAt, saved, submitted, answers, violations
+//   exams/{examId}/attempts/{uid}        email, name, device, platform, startedAt, saved, submitted, answers,
+//                                        violations: [{ r: reason, t: time, stop?: true when Aegis stopped the exam }]
 //
 // firestore.rules keeps the key from the students, lets each student write only their own answers while their time
 // lasts, and lets a phone be used by one student per exam. Marks are worked out in the teacher's browser.
@@ -266,6 +268,19 @@ export async function finishAttempt(id, userId) {
 export async function reportViolation(id, userId, reason) {
   const { db, fs } = await load(true);
   return fs.updateDoc(fs.doc(db, `exams/${id}/attempts/${userId}`), { violations: fs.arrayUnion({ r: String(reason).slice(0, 200), t: Date.now() }) });
+}
+
+/**
+ * Aegis stopped the exam at the teacher's violation limit: the attempt ends, like Finish, with an entry marked
+ * `stop` in the violations (which isn't itself a violation).
+ */
+export async function stopAttempt(id, userId, reason) {
+  const { db, fs } = await load(true);
+  return fs.updateDoc(fs.doc(db, `exams/${id}/attempts/${userId}`), {
+    submitted: fs.serverTimestamp(),
+    saved: fs.serverTimestamp(),
+    violations: fs.arrayUnion({ r: String(reason).slice(0, 200), t: Date.now(), stop: true }),
+  });
 }
 
 /** Resolves when every answer saved so far has reached the server. */

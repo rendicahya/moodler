@@ -97,6 +97,18 @@ test('results: roster order, statuses, late answers and spreadsheet', () => {
   assert.equal(back[2][8], '2');
 });
 
+test('an exam Aegis stopped at the violation limit', () => {
+  const { key } = buildExam(sample());
+  const exam = { duration: 600, ended: false };
+  const violations = [{ r: 'left the app', t: 1 }, { r: 'left the app', t: 2 }, { r: 'left the app', t: 2, stop: true }];
+  const attempt = { email: 'a@x.id', name: 'A', startedAt: 0, saved: 3, submitted: 3, answers: {}, violations };
+  assert.equal(attemptStatus(attempt, exam, 5), 'stopped');
+  const [row] = resultRows(exam, key, [attempt], [], 5);
+  assert.equal(row.violations.length, 2);
+  assert.equal(row.stopped.t, 2);
+  assert.match(resultSheets([row], key)[0].rows[1][4], /^Stopped \(violation limit\)/);
+});
+
 test('xlsx reads shared strings written by Excel', async () => {
   const { zipSync, strToU8 } = await import('fflate');
   const files = {

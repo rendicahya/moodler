@@ -11,6 +11,9 @@
 import { escapeHtml, stripHtml, round } from './model.js';
 import { isPinned } from './quality.js';
 import { shownAnswers, NAMES_LETTERS } from './exam.js';
+import { stopEntry } from './examshared.js';
+
+export { stopEntry, DEFAULT_MAX_VIOLATIONS, MAX_VIOLATIONS_LIMIT } from './examshared.js';
 
 /** The question types an exam in Aegis has for now. Descriptions are shown, without a mark. */
 export const EXAM_TYPES = ['multichoice', 'shortanswer', 'description'];
@@ -153,22 +156,21 @@ export function parseRoster(input) {
 // ---------------------------------------------------------------- results
 
 /**
- * Where a student is: 'not-started', 'working', 'submitted' (pressed Finish) or 'time-up' (time ran out or the
- * teacher ended the exam before they finished).
+ * Where a student is: 'not-started', 'working', 'submitted' (pressed Finish), 'stopped' (Aegis stopped the exam
+ * at the violation limit) or 'time-up' (time ran out or the teacher ended the exam before they finished).
  */
 export function attemptStatus(attempt, exam, now = Date.now()) {
   if (!attempt) return 'not-started';
-  if (attempt.submitted) return 'submitted';
+  if (attempt.submitted) return stopEntry(attempt) ? 'stopped' : 'submitted';
   if (exam.ended || (attempt.startedAt && now > attempt.startedAt + exam.duration * 1000)) return 'time-up';
   return 'working';
 }
 
-export const STATUS_TEXT = { 'not-started': 'Not started', working: 'Working', submitted: 'Finished', 'time-up': 'Time up' };
-
+export const STATUS_TEXT = { 'not-started': 'Not started', working: 'Working', submitted: 'Finished', 'time-up': 'Time up', stopped: 'Stopped' };
 /**
  * The results, a row per student: everyone on the class list (in its order), then those who took the exam without
  * being on it. Each row is { nim, name, email, status, attempt, startedAt, submitted, answered, score, max, percent,
- * violations, late, marks, responses }.
+ * violations, stopped (the stop entry, see stopEntry), late, marks, responses }.
  */
 export function resultRows(exam, key, attempts, roster = [], now = Date.now()) {
   const byEmail = new Map(attempts.map((a) => [String(a.email ?? '').toLowerCase(), a]));
@@ -197,7 +199,8 @@ export function resultRows(exam, key, attempts, roster = [], now = Date.now()) {
       score: mark.score,
       max: mark.max,
       percent: mark.max ? round((mark.score / mark.max) * 100, 2) : 0,
-      violations: a?.violations ?? [],
+      violations: (a?.violations ?? []).filter((v) => !v?.stop),
+      stopped: stopEntry(a),
       late: !!a && (a.saved ?? 0) > due,
       marks: mark.marks,
       responses,
@@ -215,7 +218,7 @@ export function resultSheets(rows, key) {
   const answers = [['No', 'NIM', 'Name', 'Email', ...questions.map(([, k]) => `Q${k.number}`)]];
   rows.forEach((r, n) => {
     const details = r.violations.map((v) => `${new Date(v.t).toLocaleTimeString()} ${v.r}`).join('\n');
-    const status = STATUS_TEXT[r.status] + (r.late ? ' (late)' : '');
+    const status = STATUS_TEXT[r.status] + (r.status === 'stopped' ? ' (violation limit)' : '') + (r.late ? ' (late)' : '');
     scores.push([n + 1, r.nim, r.name, r.email, status, time(r.startedAt), time(r.submitted), r.answered, r.score, r.max, r.percent, r.violations.length, details, ...questions.map(([id]) => (r.attempt ? r.marks[id] : ''))]);
     answers.push([n + 1, r.nim, r.name, r.email, ...questions.map(([id]) => r.responses[id] ?? '')]);
   });
