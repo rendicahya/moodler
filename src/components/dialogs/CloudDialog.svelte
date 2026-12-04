@@ -8,6 +8,7 @@
   import Modal from '../ui/Modal.svelte';
   import { app, library, closeModal, notify, ask, prepareCloudUpload, markCloudSynced, applyCloudQuiz, quizFromXmlFile, renameCloudCopy, blankQuizForCloud, setStoredQuizReview } from '../../lib/store.svelte.js';
   import { uploadChanges } from '../../lib/cloudsync.svelte.js';
+  import { checkExamAccess } from '../../lib/examaccess.svelte.js';
   import ContextMenu from '../ui/ContextMenu.svelte';
   import {
     watchUser,
@@ -256,6 +257,7 @@
     let gone = false;
     watchUser((u) => {
       user = u;
+      checkExamAccess(u);
       ready = true;
       stored = texts = null;
       current = historyOf = null;

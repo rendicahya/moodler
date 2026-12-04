@@ -12,6 +12,9 @@
   import { QUESTION_TYPES } from './lib/model.js';
   import { looksLikeQuestions } from './lib/formats/index.js';
   import { TYPE_ICONS } from './lib/icons.js';
+  import { confirmExamAccess } from './lib/examaccess.svelte.js';
+
+  confirmExamAccess();
 
   initPersistence();
   $effect(() => startAutoUpload());

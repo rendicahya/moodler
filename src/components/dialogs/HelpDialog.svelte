@@ -57,7 +57,6 @@
       <li><strong>ExamView XML</strong> is for ExamView Test Generator (File → Import → ExamView XML), as a test or as a question bank.</li>
       <li><strong>Import</strong> also opens tests exported from ExamView as RTF, and Blackboard or ANGEL / WebCT packages (.zip) as they are, with their pictures.</li>
       <li>Images pasted or inserted into the editor are embedded in Moodle XML exports. Large images are made smaller automatically; the notification has a button to keep the original.</li>
-      <li>The <strong>Exams</strong> button makes classes and exams that students take on their phones with the Aegis app: show the encrypted QR code, and see who has answered and their marks as they go. Download the results as an Excel workbook.</li>
       <li>The <strong>question bank</strong> button next to <em>Add question</em> (Alt+B) copies questions from your other quizzes into this one.</li>
       <li>Right-click a question in the list, or the editor outside a text field, for its actions. Right-click an image in the editor or the live preview to export it, in its original format or as PNG, JPEG or WebP.</li>
       <li>Select text in the live preview to make it bold, italic, underlined, struck through or code, or to clear its formatting.</li>

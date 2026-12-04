@@ -5,6 +5,7 @@
   import ContextMenu from './ui/ContextMenu.svelte';
   import { app, library, history, backup, REMIND_AFTER, undo, redo, toggleTheme, openModal, newQuiz, downloadBackup, isStartScreen } from '../lib/store.svelte.js';
   import { sync, editedSinceUpload, autoBlocked, uploadChanges } from '../lib/cloudsync.svelte.js';
+  import { examAccess } from '../lib/examaccess.svelte.js';
   import { appUpdate, applyUpdate } from '../lib/pwa.svelte.js';
   import { checkWarnings } from '../lib/checks.js';
 
@@ -156,7 +157,9 @@
     </button>
     <button class="btn btn-soft hide-xs" title="Generate questions with AI: write a prompt for an AI chatbot (Alt+G)" aria-label="Generate questions with AI" onclick={() => openModal('ai-prompt')}><Sparkles size={16} /><span class="btn-text">AI</span></button>
     <span class="divider"></span>
-    <button class="btn btn-soft hide-xs" title="Exams in Aegis: classes, exam sessions with a QR code, and the students' marks" aria-label="Exams" onclick={() => openModal('exams')}><QrCode size={16} /><span class="btn-text">Exams</span></button>
+    {#if examAccess.allowed}
+      <button class="btn btn-soft hide-xs" title="Exams: classes, exam sessions with a QR code, and the students' marks" aria-label="Exams" onclick={() => openModal('exams')}><QrCode size={16} /><span class="btn-text">Exams</span></button>
+    {/if}
     <!-- Cloud, with the Save button of a quiz that is in the cloud after it -->
     <button class="btn btn-soft hide-xs" title="Cloud: keep your quizzes in your private cloud folders and open them on any device" aria-label="Cloud" onclick={() => openModal('cloud')}><Cloud size={16} /><span class="btn-text">Cloud</span></button>
     {#if inCloud || sync.busy}

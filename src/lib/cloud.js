@@ -248,6 +248,13 @@ export async function signOut() {
   await authSdk.signOut(auth);
 }
 
+/** Whether an account may use exams: it has an entry in admins/{uid}, readable only by itself. */
+export async function hasExamAccess(userId) {
+  const { db, store } = await load();
+  const snap = await store.getDoc(store.doc(db, `admins/${userId}`));
+  return snap.exists();
+}
+
 const quizPath = (userId, id) => `users/${userId}/quizzes/${id}`;
 const chunkPath = (userId, id, version, n) => `${quizPath(userId, id)}/chunks/${version}-${n}`;
 const searchPath = (userId, id) => `users/${userId}/search/${id}`;

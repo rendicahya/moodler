@@ -8,6 +8,7 @@
   import Switch from '../ui/Switch.svelte';
   import { app, library, closeModal, notify, ask, loadAllQuizzes } from '../../lib/store.svelte.js';
   import { watchUser, signIn, cloudErrorMessage } from '../../lib/cloud.js';
+  import { examAccess, checkExamAccess } from '../../lib/examaccess.svelte.js';
   import * as cloud from '../../lib/examcloud.js';
   import { buildExam, parseRoster, resultRows, resultSheets, STATUS_TEXT, EXAM_TYPES } from '../../lib/examsession.js';
   import { encryptForAegis, quitPasswordProof, QUIT_PASSWORD_MIN } from '../../lib/qrcrypt.js';
@@ -48,9 +49,10 @@
     let stop = () => {};
     let alive = true;
     watchUser(async (u) => {
+      await checkExamAccess(u);
       user = u;
       ready = true;
-      if (u) await run('Loading', refresh);
+      if (u && examAccess.allowed) await run('Loading', refresh);
     })
       .then((s) => (alive ? (stop = s) : s()))
       .catch((e) => {
@@ -223,12 +225,19 @@
     if (!quit) return (error = 'This exam has no supervisor password. Make a new exam.');
     const text = await encryptForAegis({ v: 2, u: url, p: quit });
     qr = renderSVG(text, { ecc: 'L', border: 2, pixelSize: 10 });
+    // On the projector, show nothing but the code: full screen, and the tab named after the exam.
+    savedTitle = document.title;
+    document.title = exam.title;
+    document.documentElement.requestFullscreen?.().catch(() => {});
     await tick();
     overlay?.focus();
   }
 
+  let savedTitle = '';
+
   function closeQr() {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (savedTitle) document.title = savedTitle;
     qr = null;
   }
 
@@ -277,7 +286,7 @@
   }
 </script>
 
-<Modal title="Exams in Aegis" subtitle="Students scan the QR code with Aegis and answer on their phones" width="1100px" resizable="exams" onclose={closeModal}>
+<Modal title="Exams" subtitle="Students scan the QR code and answer on their phones" width="1100px" resizable="exams" onclose={closeModal}>
   {#if !ready}
     <p class="muted">Loading…</p>
   {:else if !user}
@@ -286,6 +295,8 @@
       <button class="btn btn-primary" disabled={!!busy} onclick={() => run('Signing in', signIn)}><LogIn size={16} /> Sign in with Google</button>
       {#if error}<p class="error">{error}</p>{/if}
     </div>
+  {:else if !examAccess.allowed}
+    <p class="muted">This feature isn't available for {user.email}.</p>
   {:else}
     <div class="layout">
       <aside>
