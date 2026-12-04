@@ -14,6 +14,7 @@
 
 import { uid, questionTitle } from './model.js';
 import { questionContent } from './quality.js';
+import { firebaseApp, EMULATOR } from './firebaseapp.js';
 
 /** How many uploads of a quiz are kept, the current one included. */
 export const KEEP_VERSIONS = 5;
@@ -25,14 +26,6 @@ export const AUTO_SESSION = 60 * 60 * 1000;
 // Plain text of a quiz kept for searching; a Firestore document must stay under 1 MiB, which this does at 3 bytes per unit.
 const SEARCH_LIMIT = 300_000;
 const QUESTION_LIMIT = 2000;
-
-// The web config identifies the project and is public by design; firestore.rules is what protects the data.
-const CONFIG = {
-  apiKey: 'AIzaSyCQv6athdL-GOcVyNEWLZk1VoxVxqoIPPY',
-  authDomain: 'moodler-6ldqy.firebaseapp.com',
-  projectId: 'moodler-6ldqy',
-  appId: '1:992899252996:web:88b22ab2c49decdfca0651',
-};
 
 // UTF-8 takes at most 3 bytes per UTF-16 unit, so this stays under the 1 MiB limit whatever the text is.
 const CHUNK_SIZE = 300_000;
@@ -214,14 +207,9 @@ let services = null;
 
 function load() {
   services ??= (async () => {
-    const [{ initializeApp }, authSdk, store] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore/lite')]);
-    const firebase = initializeApp(CONFIG);
-    const auth = authSdk.getAuth(firebase);
+    const [{ firebase, auth, authSdk }, store] = await Promise.all([firebaseApp(), import('firebase/firestore/lite')]);
     const db = store.getFirestore(firebase);
-    if (import.meta.env.VITE_FIREBASE_EMULATOR) {
-      authSdk.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-      store.connectFirestoreEmulator(db, '127.0.0.1', 8080);
-    }
+    if (EMULATOR) store.connectFirestoreEmulator(db, '127.0.0.1', 8080);
     return { auth, db, authSdk, store };
   })().catch((e) => {
     services = null;

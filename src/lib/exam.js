@@ -8,39 +8,14 @@
 
 import { escapeHtml, stripHtml, round } from './model.js';
 import { isPinned } from './quality.js';
+import { hashString, random, shuffle } from './examshared.js';
 
 export const VERSION_LABELS = ['A', 'B', 'C', 'D'];
 
 // ---------------------------------------------------------------- versions
 
-function hashString(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return h >>> 0;
-}
-
-function random(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffle(arr, rand) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 // Answers like "A and C" name others by their letter, so a question with one is never reordered.
-const NAMES_LETTERS = /\b[a-e],? (dan|and|&) [a-e]\b/i;
+export const NAMES_LETTERS = /\b[a-e],? (dan|and|&) [a-e]\b/i;
 
 /** The answers printed for a multiple-choice question: the empty ones are left out. */
 export const shownAnswers = (q) => q.answers.filter((a) => stripHtml(a.text) || /<img/i.test(a.text));

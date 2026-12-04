@@ -32,4 +32,6 @@ function serviceWorker() {
 export default defineConfig({
   base: './',
   plugins: [svelte(), serviceWorker()],
+  // exam.html is the page students take exams on, inside Aegis.
+  build: { rollupOptions: { input: { main: 'index.html', exam: 'exam.html' } } },
 });

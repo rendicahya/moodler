@@ -30,6 +30,9 @@ self.addEventListener('fetch', (event) => {
 
   // Pages: network first so a new deploy shows up straight away, falling back to the cached app offline.
   if (req.mode === 'navigate') {
+    // Only the app itself is kept for offline use, not other pages such as the exam page.
+    const isApp = !/\.html$/.test(new URL(req.url).pathname) || new URL(req.url).pathname.endsWith('/index.html');
+    if (!isApp) return;
     event.respondWith(
       fetch(req)
         .then((res) => {

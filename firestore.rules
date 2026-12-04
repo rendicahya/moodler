@@ -1,10 +1,94 @@
 rules_version = '2';
 
-// Each signed-in user can only reach their own quizzes. Everything else is closed.
+// Each signed-in user can only reach their own quizzes and classes. Exams (see src/lib/examcloud.js) are shared with
+// the students who take them, without the answer key. Everything else is closed.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /exams/{examId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+      function exam() {
+        return get(/databases/$(database)/documents/exams/$(examId)).data;
+      }
+      function isOwner() {
+        return signedIn() && exam().owner == request.auth.uid;
+      }
+      function joined() {
+        return exists(/databases/$(database)/documents/exams/$(examId)/attempts/$(request.auth.uid));
+      }
+      // Students can start the exam only while the teacher has joining open.
+      function open() {
+        return exam().joining == true && exam().ended != true;
+      }
+      // With a class list, only the students on it can start.
+      function listed() {
+        return exam().restricted != true
+          || exists(/databases/$(database)/documents/exams/$(examId)/roster/$(request.auth.token.email.lower()));
+      }
+
+      // Students read an exam by its ID (which only the encrypted QR code holds); only the teacher can list them.
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.owner == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow update: if signedIn() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      // The questions, without the key: for students once they have started.
+      match /parts/{n} {
+        allow read: if isOwner() || (signedIn() && joined());
+        allow write: if isOwner();
+      }
+
+      // The answer key and the supervisor password: the teacher only.
+      match /private/{doc} {
+        allow read, write: if isOwner();
+      }
+
+      match /roster/{email} {
+        allow get: if isOwner() || (signedIn() && request.auth.token.email.lower() == email);
+        allow list, write: if isOwner();
+      }
+
+      // A phone takes the exam for one student only: its entry is created once, with the attempt, and never changed.
+      match /devices/{device} {
+        allow get: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow list, delete: if isOwner();
+        allow create: if signedIn() && open()
+          && request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == request.auth.uid;
+      }
+
+      match /attempts/{uid} {
+        allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+        allow delete: if isOwner();
+        allow create: if signedIn() && request.auth.uid == uid && open() && listed()
+          && request.resource.data.keys().hasOnly(['email', 'name', 'device', 'platform', 'startedAt', 'saved', 'submitted', 'answers', 'violations'])
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.name is string && request.resource.data.name.size() <= 200
+          && request.resource.data.platform is string && request.resource.data.platform.size() <= 40
+          && request.resource.data.device is string && request.resource.data.device.size() <= 100
+          && request.resource.data.startedAt == request.time
+          && request.resource.data.saved == request.time
+          && request.resource.data.submitted == null
+          && request.resource.data.answers == {}
+          && request.resource.data.violations == []
+          && getAfter(/databases/$(database)/documents/exams/$(examId)/devices/$(request.resource.data.device)).data.uid == uid;
+        // Answers until the student finishes or the time is up; 10 minutes more let answers saved without a
+        // connection arrive. The teacher sees those that came in late.
+        allow update: if signedIn() && request.auth.uid == uid && exam().ended != true
+          && resource.data.submitted == null
+          && request.time < resource.data.startedAt + duration.value(exam().duration + 600, 's')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'saved', 'submitted', 'violations'])
+          && request.resource.data.answers is map
+          && request.resource.data.violations is list
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['saved']) || request.resource.data.saved == request.time)
+          && (request.resource.data.submitted == null || request.resource.data.submitted == request.time);
+      }
     }
   }
 }

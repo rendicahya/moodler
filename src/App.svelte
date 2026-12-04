@@ -35,6 +35,7 @@
     'ai-question': () => import('./components/dialogs/AiQuestionDialog.svelte'),
     cloud: () => import('./components/dialogs/CloudDialog.svelte'),
     bank: () => import('./components/dialogs/QuestionBankDialog.svelte'),
+    exams: () => import('./components/dialogs/ExamsDialog.svelte'),
   };
   let dialog = $state(null);
   $effect(() => {
