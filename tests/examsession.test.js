@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createQuestion } from '../src/lib/model.js';
 import { buildExam, markAttempt, matchesShortAnswer, parseRoster, resultRows, resultSheets, attemptStatus } from '../src/lib/examsession.js';
-import { studentOrder } from '../src/lib/examshared.js';
+import { studentOrder, isStudentEmail } from '../src/lib/examshared.js';
 import { encryptForAegis, decryptForAegis, quitPasswordProof, fromBase64Url, toBase32, fromBase32, QR_SCHEME, newExamKey, examKeyHash } from '../src/lib/qrcrypt.js';
 import { writeXlsx, readXlsx, columnName } from '../src/lib/xlsx.js';
 
@@ -59,6 +59,14 @@ test('each student gets their own order, the same every time, with descriptions 
   const pinned = a.find((i) => i.choices?.some((c) => c.pin));
   assert.equal(pinned.choices.at(-1).pin, true);
   assert.deepEqual(studentOrder(items, 'x', { shuffleQuestions: false, shuffleAnswers: false }), items);
+});
+
+test("only students' campus accounts", () => {
+  assert.ok(isStudentEmail('Andi@Student.UB.ac.id'));
+  assert.ok(!isStudentEmail('andi@ub.ac.id'));
+  assert.ok(!isStudentEmail('andi@x.student.ub.ac.id'));
+  assert.ok(!isStudentEmail('andi@student.ub.ac.id.evil.com'));
+  assert.ok(!isStudentEmail(null));
 });
 
 test('class lists from pasted spreadsheets and CSV', () => {

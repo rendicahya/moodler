@@ -1,6 +1,10 @@
 // What the teacher's side and the students' exam page share: a seeded random order, so each student gets their own
 // order of questions and answers, and the same one again when the page is reloaded. Also the violation limit.
 
+/** Only accounts on this domain may take exams (firestore.rules says the same). Aegis gets it in the QR code ("d"). */
+export const STUDENT_DOMAIN = 'student.ub.ac.id';
+export const isStudentEmail = (email) => String(email ?? '').toLowerCase().endsWith(`@${STUDENT_DOMAIN}`);
+
 /** Aegis stops the exam at this many violations when the QR code doesn't say; 0 means no limit. */
 export const DEFAULT_MAX_VIOLATIONS = 3;
 /** The largest limit Aegis accepts in the QR code. */

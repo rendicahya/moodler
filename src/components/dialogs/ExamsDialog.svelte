@@ -11,6 +11,7 @@
   import { examAccess, checkExamAccess } from '../../lib/examaccess.svelte.js';
   import * as cloud from '../../lib/examcloud.js';
   import { buildExam, parseRoster, resultRows, resultSheets, STATUS_TEXT, EXAM_TYPES, DEFAULT_MAX_VIOLATIONS, MAX_VIOLATIONS_LIMIT } from '../../lib/examsession.js';
+  import { STUDENT_DOMAIN } from '../../lib/examshared.js';
 
   const violationLimitText = (m) => (m ? `stops at ${m} violation${m === 1 ? '' : 's'}` : 'no violation limit');
   import { encryptForAegis, quitPasswordProof, QUIT_PASSWORD_MIN } from '../../lib/qrcrypt.js';
@@ -235,7 +236,8 @@
     if (!examKey) return;
     // m: the violation limit, left out at Aegis's default (and for exams made before there was one).
     const m = exam.maxViolations ?? DEFAULT_MAX_VIOLATIONS;
-    const text = await encryptForAegis({ v: 2, u: url, p: quit, k: examKey, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
+    // d: only students' campus accounts, which Aegis checks when they sign in (and the rules when they start).
+    const text = await encryptForAegis({ v: 2, u: url, p: quit, k: examKey, d: STUDENT_DOMAIN, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
     qr = renderSVG(text, { ecc: 'L', border: 2, pixelSize: 10 });
     // On the projector, show nothing but the code: full screen, and the tab named after the exam.
     savedTitle = document.title;

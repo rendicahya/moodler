@@ -42,6 +42,13 @@ service cloud.firestore {
         return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
       }
 
+      // Only students' campus accounts take exams (see STUDENT_DOMAIN in src/lib/examshared.js), and accounts allowed
+      // exams, to try them.
+      function student() {
+        return signedIn() && request.auth.token.email_verified == true
+          && request.auth.token.email.lower().matches('.*@student[.]ub[.]ac[.]id$');
+      }
+
       // Students read an exam by its ID (which only the encrypted QR code holds); only the teacher can list them.
       allow get: if signedIn();
       allow list: if signedIn() && resource.data.owner == request.auth.uid;
@@ -88,7 +95,7 @@ service cloud.firestore {
       match /attempts/{uid} {
         allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
         allow delete: if isOwner();
-        allow create: if signedIn() && request.auth.uid == uid && open() && listed()
+        allow create: if signedIn() && request.auth.uid == uid && open() && listed() && (student() || isAdmin())
           && request.resource.data.keys().hasOnly(['email', 'name', 'device', 'platform', 'startedAt', 'saved', 'submitted', 'answers', 'violations'])
           && request.resource.data.email == request.auth.token.email
           && request.resource.data.name is string && request.resource.data.name.size() <= 200

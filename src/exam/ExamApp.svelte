@@ -4,7 +4,7 @@
   // phone while there is no connection; the answer key never comes here, the teacher's Moodler marks the answers.
   import { onMount } from 'svelte';
   import * as cloud from '../lib/examcloud.js';
-  import { studentOrder, stopEntry, DEFAULT_MAX_VIOLATIONS } from '../lib/examshared.js';
+  import { studentOrder, stopEntry, DEFAULT_MAX_VIOLATIONS, STUDENT_DOMAIN, isStudentEmail } from '../lib/examshared.js';
   import { sanitizeHtml } from '../lib/sanitize.js';
   import { examKeyHash } from '../lib/qrcrypt.js';
 
@@ -127,6 +127,8 @@
       if (attempt) return resume();
       if (exam.ended) return fail('Ujian ini sudah berakhir.');
       if (!exam.joining) return fail('Ujian belum dibuka atau pendaftaran sudah ditutup. Tanyakan kepada pengawas.');
+      // Only students' campus accounts (and the teachers', to try the exam).
+      if (!isStudentEmail(user.email) && !(await cloud.canPreview(exam, user.uid))) return fail(`Akun ${user.email} tidak bisa dipakai untuk ujian. Gunakan akun @${STUDENT_DOMAIN}: keluar dari Aegis, lalu masuk dengan akun kampus Anda.`);
       if (exam.restricted && !(await cloud.isListed(examId, user.email))) return fail(`Akun ${user.email} tidak terdaftar di kelas ini. Keluar, lalu masuk dengan akun kampus Anda.`);
       // The key comes with the QR code; an old code (or an old Aegis, which doesn't pass it on) can't start the exam.
       if (!bridge.examKey || !exam.keyHash || (await examKeyHash(bridge.examKey)) !== exam.keyHash) return fail('QR code ini sudah tidak berlaku, atau aplikasi Aegis perlu diperbarui. Keluar, lalu pindai QR code yang sedang ditampilkan pengawas.');
