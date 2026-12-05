@@ -37,17 +37,21 @@ service cloud.firestore {
           || exists(/databases/$(database)/documents/exams/$(examId)/roster/$(request.auth.token.email.lower()));
       }
 
+      // An account allowed to make exams, which may look at any exam's questions.
+      function isAdmin() {
+        return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      }
+
       // Students read an exam by its ID (which only the encrypted QR code holds); only the teacher can list them.
       allow get: if signedIn();
       allow list: if signedIn() && resource.data.owner == request.auth.uid;
-      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      allow create: if request.resource.data.owner == request.auth.uid && isAdmin();
       allow update: if signedIn() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid;
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
 
       // The questions, without the key: for students once they have started.
       match /parts/{n} {
-        allow read: if isOwner() || (signedIn() && joined());
+        allow read: if isOwner() || isAdmin() || (signedIn() && joined());
         allow write: if isOwner();
       }
 
@@ -67,7 +71,18 @@ service cloud.firestore {
         allow list, delete: if isOwner();
         allow create: if signedIn() && open()
           && request.resource.data.keys().hasOnly(['uid'])
-          && request.resource.data.uid == request.auth.uid;
+          && request.resource.data.uid == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/exams/$(examId)/attempts/$(request.auth.uid));
+      }
+
+      // The exam key from the QR code, which only Aegis can read: a student starting the exam shows it here, once.
+      // Nobody reads it back, so it can't be passed on from here.
+      match /proofs/{uid} {
+        allow list, delete: if isOwner();
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['examKey'])
+          && request.resource.data.examKey is string
+          && hashing.sha256(request.resource.data.examKey).toHexString().lower() == exam().keyHash;
       }
 
       match /attempts/{uid} {
@@ -84,7 +99,8 @@ service cloud.firestore {
           && request.resource.data.submitted == null
           && request.resource.data.answers == {}
           && request.resource.data.violations == []
-          && getAfter(/databases/$(database)/documents/exams/$(examId)/devices/$(request.resource.data.device)).data.uid == uid;
+          && getAfter(/databases/$(database)/documents/exams/$(examId)/devices/$(request.resource.data.device)).data.uid == uid
+          && existsAfter(/databases/$(database)/documents/exams/$(examId)/proofs/$(uid));
         // Answers until the student finishes or the time is up; 10 minutes more let answers saved without a
         // connection arrive. The teacher sees those that came in late.
         allow update: if signedIn() && request.auth.uid == uid && exam().ended != true

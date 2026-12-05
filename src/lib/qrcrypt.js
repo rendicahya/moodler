@@ -105,3 +105,15 @@ export async function quitPasswordProof(password, salt = globalThis.crypto.getRa
   const hash = new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
   return [iterations, toBase64Url(salt), toBase64Url(hash)];
 }
+
+/**
+ * An exam's key: in the QR code ("k"), which Aegis hands to the exam page, so the exam can only be started from the
+ * code. 16 random bytes in base64url.
+ */
+export const newExamKey = () => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+
+/** The SHA-256 of an exam key in lower-case hex: what the exam itself holds, and firestore.rules checks. */
+export async function examKeyHash(examKey) {
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', encode(examKey)));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+}

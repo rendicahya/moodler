@@ -5,16 +5,21 @@
 //                                        shuffleQuestions, shuffleAnswers, maxViolations (Aegis stops the exam at
 //                                        that many; 0 never), restricted, joining, ended, created, opened
 //   exams/{examId}/parts/{n}             data: part of the items as JSON (see examsession.js); a document holds 1 MiB
-//   exams/{examId}/private/key           key (the answer key), quit (the supervisor password, see qrcrypt.js): teacher only
+//                                        keyHash (of the exam key, see qrcrypt.js)
+//   exams/{examId}/private/key           key (the answer key), quit (the supervisor password), examKey (in the QR
+//                                        code; Aegis hands it to the exam page): teacher only
+//   exams/{examId}/proofs/{uid}          examKey, as the student's page got it from Aegis: written once, read by nobody
 //   exams/{examId}/roster/{email}        nim, name: the class list, when only listed students may join
 //   exams/{examId}/devices/{deviceId}    uid: the one student who took the exam on that phone
 //   exams/{examId}/attempts/{uid}        email, name, device, platform, startedAt, saved, submitted, answers,
 //                                        violations: [{ r: reason, t: time, stop?: true when Aegis stopped the exam }]
 //
 // firestore.rules keeps the key from the students, lets each student write only their own answers while their time
-// lasts, and lets a phone be used by one student per exam. Marks are worked out in the teacher's browser.
+// lasts, and lets a phone be used by one student per exam. Starting needs the exam key, which only the QR code
+// holds, so an exam can't be started outside Aegis. Marks are worked out in the teacher's browser.
 
 import { firebaseApp, EMULATOR } from './firebaseapp.js';
+import { newExamKey, examKeyHash } from './qrcrypt.js';
 
 const PART_SIZE = 300_000;
 const BATCH_SIZE = 400;
@@ -100,11 +105,12 @@ export async function createExam(userId, info, built, roster) {
   const parts = splitParts(JSON.stringify({ items: built.items }));
   const count = Object.keys(built.key).length;
   const { quit = null, ...shown } = info;
-  await fs.setDoc(ref, { ...shown, owner: userId, count, parts: parts.length, restricted: !!roster, joining: false, ended: false, created: fs.serverTimestamp(), opened: null });
+  const examKey = newExamKey();
+  await fs.setDoc(ref, { ...shown, owner: userId, count, parts: parts.length, restricted: !!roster, joining: false, ended: false, created: fs.serverTimestamp(), opened: null, keyHash: await examKeyHash(examKey) });
   try {
     const writes = [
       ...parts.map((data, n) => [`parts/${n}`, { data }]),
-      ['private/key', { key: built.key, quit }],
+      ['private/key', { key: built.key, quit, examKey }],
       ...(roster ?? []).map((s) => [`roster/${s.email}`, { nim: s.nim, name: s.name }]),
     ];
     for (let n = 0; n < writes.length; n += BATCH_SIZE) {
@@ -130,7 +136,7 @@ export async function updateExam(id, changes) {
 export async function deleteExam(id) {
   const { db, fs } = await load();
   const paths = [];
-  for (const sub of ['parts', 'private', 'roster', 'devices', 'attempts']) {
+  for (const sub of ['parts', 'private', 'roster', 'devices', 'proofs', 'attempts']) {
     const snap = await fs.getDocs(fs.collection(db, `exams/${id}/${sub}`));
     paths.push(...snap.docs.map((d) => d.ref.path));
   }
@@ -142,11 +148,22 @@ export async function deleteExam(id) {
   await fs.deleteDoc(fs.doc(db, `exams/${id}`));
 }
 
-/** The exam's answer key and supervisor password (as Aegis checks it). */
+/** The exam's answer key, supervisor password (as Aegis checks it) and exam key. */
 export async function getExamPrivate(id) {
   const { db, fs } = await load();
   const snap = await fs.getDoc(fs.doc(db, `exams/${id}/private/key`));
-  return snap.exists() ? snap.data() : { key: {}, quit: null };
+  return snap.exists() ? snap.data() : { key: {}, quit: null, examKey: null };
+}
+
+/** Gives an exam made before there were exam keys its key; resolves to the key. Its old QR codes stop working. */
+export async function addExamKey(id) {
+  const { db, fs } = await load();
+  const examKey = newExamKey();
+  const batch = fs.writeBatch(db);
+  batch.set(fs.doc(db, `exams/${id}/private/key`), { examKey }, { merge: true });
+  batch.update(fs.doc(db, `exams/${id}`), { keyHash: await examKeyHash(examKey) });
+  await batch.commit();
+  return examKey;
 }
 
 export async function getExamRoster(id) {
@@ -172,6 +189,7 @@ export async function resetAttempt(id, attempt) {
   const { db, fs } = await load();
   const batch = fs.writeBatch(db);
   batch.delete(fs.doc(db, `exams/${id}/attempts/${attempt.uid}`));
+  batch.delete(fs.doc(db, `exams/${id}/proofs/${attempt.uid}`));
   if (attempt.device) batch.delete(fs.doc(db, `exams/${id}/devices/${attempt.device}`));
   await batch.commit();
 }
@@ -208,14 +226,15 @@ export async function getMyAttempt(id, userId) {
 }
 
 /**
- * Starts the exam: claims the phone for this student and creates their attempt, in one write so that neither
- * happens without the other. Fails with permission-denied when the phone was used by someone else, joining is
- * closed, or the student isn't on the class list.
+ * Starts the exam: claims the phone for this student, shows the exam key from the QR code and creates their
+ * attempt, in one write so that none happens without the others. Fails with permission-denied when the phone was
+ * used by someone else, joining is closed, the student isn't on the class list, or the key is wrong.
  */
-export async function joinExam(id, user, device, platform) {
+export async function joinExam(id, user, device, platform, examKey) {
   const { db, fs } = await load(true);
   const batch = fs.writeBatch(db);
   batch.set(fs.doc(db, `exams/${id}/devices/${device}`), { uid: user.uid });
+  batch.set(fs.doc(db, `exams/${id}/proofs/${user.uid}`), { examKey: String(examKey ?? '') });
   batch.set(fs.doc(db, `exams/${id}/attempts/${user.uid}`), {
     email: user.email,
     name: user.displayName || user.email,
@@ -230,6 +249,17 @@ export async function joinExam(id, user, device, platform) {
   await batch.commit();
   const snap = await fs.getDocFromServer(fs.doc(db, `exams/${id}/attempts/${user.uid}`));
   return fromAttempt(snap);
+}
+
+/** Whether a user may look at an exam outside Aegis, without taking it: its teacher, or an account allowed exams. */
+export async function canPreview(exam, userId) {
+  if (exam.owner === userId) return true;
+  const { db, fs } = await load(true);
+  try {
+    return (await fs.getDoc(fs.doc(db, `admins/${userId}`))).exists();
+  } catch {
+    return false;
+  }
 }
 
 /** Whether an email address is on the exam's class list. */

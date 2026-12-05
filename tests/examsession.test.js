@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createQuestion } from '../src/lib/model.js';
 import { buildExam, markAttempt, matchesShortAnswer, parseRoster, resultRows, resultSheets, attemptStatus } from '../src/lib/examsession.js';
 import { studentOrder } from '../src/lib/examshared.js';
-import { encryptForAegis, decryptForAegis, quitPasswordProof, fromBase64Url, toBase32, fromBase32, QR_SCHEME } from '../src/lib/qrcrypt.js';
+import { encryptForAegis, decryptForAegis, quitPasswordProof, fromBase64Url, toBase32, fromBase32, QR_SCHEME, newExamKey, examKeyHash } from '../src/lib/qrcrypt.js';
 import { writeXlsx, readXlsx, columnName } from '../src/lib/xlsx.js';
 
 const mc = (text, answers, extra = {}) => ({ ...createQuestion('multichoice'), questiontext: text, answers: answers.map(([t, f]) => ({ text: t, fraction: f, feedback: '' })), ...extra });
@@ -140,4 +140,12 @@ test('QR codes are encrypted for Aegis', async () => {
   assert.deepEqual(await decryptForAegis(text, jwk), payload);
   const { pbkdf2Sync } = await import('node:crypto');
   assert.deepEqual(payload.p, [10000, 'AAAAAAAAAAAAAAAAAAAAAA', pbkdf2Sync('rahasia123', Buffer.alloc(16), 10000, 32, 'sha256').toString('base64url')]);
+});
+
+test('exam keys: base64url as Aegis accepts them, and their hash in lower-case hex', async () => {
+  const k = newExamKey();
+  assert.match(k, /^[A-Za-z0-9_-]{22}$/);
+  assert.notEqual(newExamKey(), k);
+  const { createHash } = await import('node:crypto');
+  assert.equal(await examKeyHash(k), createHash('sha256').update(k).digest('hex'));
 });

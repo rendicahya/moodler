@@ -6,6 +6,7 @@
   import * as cloud from '../lib/examcloud.js';
   import { studentOrder, stopEntry, DEFAULT_MAX_VIOLATIONS } from '../lib/examshared.js';
   import { sanitizeHtml } from '../lib/sanitize.js';
+  import { examKeyHash } from '../lib/qrcrypt.js';
 
   const examId = decodeURIComponent(location.hash.slice(1));
 
@@ -26,6 +27,7 @@
   let confirming = $state(false);
   let doneReason = $state('');
   let allSent = $state(false);
+  let preview = $state(false);
   let bridge = null;
   let offset = 0;
   const timers = {};
@@ -70,10 +72,10 @@
   let listening = false;
   const queued = [];
   function violation(reason) {
-    if (phase === 'run') cloud.reportViolation(examId, user.uid, reason).catch(() => {});
+    if (phase === 'run' && !preview) cloud.reportViolation(examId, user.uid, reason).catch(() => {});
   }
   function stop(reason) {
-    if (phase === 'run') finished(STOPPED, false, reason);
+    if (phase === 'run' && !preview) finished(STOPPED, false, reason);
   }
   window.aegisViolation = (reason) => (listening ? violation(reason) : queued.push([violation, reason]));
   window.aegisStopped = (reason) => (listening ? stop(reason) : queued.push([stop, reason]));
@@ -106,7 +108,10 @@
 
   async function start() {
     if (!examId) return fail('Alamat ujian tidak lengkap. Pindai ulang QR code dari pengawas.');
-    bridge = await waitForAegis();
+    // In an ordinary browser, the exam's teacher (or an account allowed exams) gets a look at it instead.
+    bridge = await waitForAegis(2500);
+    if (!bridge?.deviceId && (await startPreview())) return;
+    if (!bridge?.deviceId) bridge = await waitForAegis(17500);
     if (!bridge?.deviceId) return fail('Ujian ini hanya bisa dikerjakan melalui aplikasi Aegis. Pindai QR code dari pengawas dengan Aegis.');
     try {
       message = 'Masuk…';
@@ -123,16 +128,39 @@
       if (exam.ended) return fail('Ujian ini sudah berakhir.');
       if (!exam.joining) return fail('Ujian belum dibuka atau pendaftaran sudah ditutup. Tanyakan kepada pengawas.');
       if (exam.restricted && !(await cloud.isListed(examId, user.email))) return fail(`Akun ${user.email} tidak terdaftar di kelas ini. Keluar, lalu masuk dengan akun kampus Anda.`);
+      // The key comes with the QR code; an old code (or an old Aegis, which doesn't pass it on) can't start the exam.
+      if (!bridge.examKey || !exam.keyHash || (await examKeyHash(bridge.examKey)) !== exam.keyHash) return fail('QR code ini sudah tidak berlaku, atau aplikasi Aegis perlu diperbarui. Keluar, lalu pindai QR code yang sedang ditampilkan pengawas.');
       phase = 'intro';
     } catch (e) {
       fail(errorText(e));
     }
   }
 
+  /** The teacher's look at the exam: the questions in their own order, nothing saved. False when not allowed. */
+  async function startPreview() {
+    try {
+      const me = await cloud.signedInStudent();
+      if (!me) return false;
+      const e = await cloud.getExam(examId);
+      if (!e || !(await cloud.canPreview(e, me.uid))) return false;
+      preview = true;
+      user = me;
+      exam = e;
+      document.title = `Pratinjau: ${e.title}`;
+      message = 'Memuat soal…';
+      items = await cloud.loadItems(examId, e.parts);
+      phase = 'run';
+      return true;
+    } catch (e) {
+      if (preview) fail(errorText(e));
+      return preview;
+    }
+  }
+
   async function join() {
     busy = true;
     try {
-      attempt = await cloud.joinExam(examId, user, bridge.deviceId, String(bridge.platform ?? 'android'));
+      attempt = await cloud.joinExam(examId, user, bridge.deviceId, String(bridge.platform ?? 'android'), bridge.examKey);
       offset = attempt.startedAt - Date.now();
       try {
         localStorage.setItem(`exam-offset-${examId}`, String(offset));
@@ -186,7 +214,7 @@
   function save(id) {
     clearTimeout(timers[id]);
     delete timers[id];
-    if (phase !== 'run') return;
+    if (phase !== 'run' || preview) return;
     track(cloud.saveAnswer(examId, user.uid, id, $state.snapshot(answers[id]) ?? ''));
   }
 
@@ -276,12 +304,19 @@
     <header>
       <div class="title">{exam.title}</div>
       <div class="status">
-        <span class="sync" class:off={!online || unsent} title={online ? (unsent ? 'Menyimpan…' : 'Semua jawaban tersimpan') : 'Tidak ada koneksi; jawaban disimpan di HP'}>
-          {online ? (unsent ? 'Menyimpan…' : 'Tersimpan') : 'Offline'}
-        </span>
-        <span class="timer" class:low={remaining < 5 * 60_000}>{clock(remaining)}</span>
+        {#if preview}
+          <span class="sync">Pratinjau</span>
+        {:else}
+          <span class="sync" class:off={!online || unsent} title={online ? (unsent ? 'Menyimpan…' : 'Semua jawaban tersimpan') : 'Tidak ada koneksi; jawaban disimpan di HP'}>
+            {online ? (unsent ? 'Menyimpan…' : 'Tersimpan') : 'Offline'}
+          </span>
+          <span class="timer" class:low={remaining < 5 * 60_000}>{clock(remaining)}</span>
+        {/if}
       </div>
     </header>
+    {#if preview}
+      <div class="alert">Pratinjau untuk pengajar: soal dalam urutan aslinya, jawaban tidak disimpan. Mahasiswa hanya bisa mengerjakan ujian melalui Aegis.</div>
+    {/if}
     {#if saveError}<div class="alert">{saveError}</div>{/if}
 
     {#if overview}
@@ -297,7 +332,7 @@
         </div>
         <div class="row">
           <button class="btn" onclick={() => (overview = false)}>Kembali ke soal</button>
-          <button class="btn primary" onclick={() => (confirming = true)}>Selesai</button>
+          {#if !preview}<button class="btn primary" onclick={() => (confirming = true)}>Selesai</button>{/if}
         </div>
       </main>
     {:else}

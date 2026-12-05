@@ -139,6 +139,7 @@
   let roster = $state([]);
   let key = $state({});
   let quit = null;
+  let examKey = null;
   let now = $state(Date.now());
   let stops = [];
   const rows = $derived(exam ? resultRows(exam, key, attempts, roster, now) : []);
@@ -165,6 +166,7 @@
       const [priv, r] = await Promise.all([cloud.getExamPrivate(id), cloud.getExamRoster(id)]);
       key = priv.key ?? {};
       quit = priv.quit ?? null;
+      examKey = priv.examKey ?? null;
       roster = r;
       const onError = (e) => (error = cloudErrorMessage(e));
       stops.push(await cloud.watchExam(id, (e) => ((exam = e), (exams = exams?.map((x) => (x.id === id ? e : x)))), onError));
@@ -228,9 +230,12 @@
     const url = new URL(`exam.html#${exam.id}`, location.href).href;
     // Kept short, so the code is less dense: the page shows the title, and Aegis knows a Moodler exam by its address.
     if (!quit) return (error = 'This exam has no supervisor password. Make a new exam.');
+    // k: the exam key, without which the exam can't be started. Exams made before there were keys get one now.
+    if (!examKey) examKey = await run('Preparing the QR code', () => cloud.addExamKey(exam.id));
+    if (!examKey) return;
     // m: the violation limit, left out at Aegis's default (and for exams made before there was one).
     const m = exam.maxViolations ?? DEFAULT_MAX_VIOLATIONS;
-    const text = await encryptForAegis({ v: 2, u: url, p: quit, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
+    const text = await encryptForAegis({ v: 2, u: url, p: quit, k: examKey, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
     qr = renderSVG(text, { ecc: 'L', border: 2, pixelSize: 10 });
     // On the projector, show nothing but the code: full screen, and the tab named after the exam.
     savedTitle = document.title;
