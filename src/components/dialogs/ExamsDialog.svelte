@@ -236,8 +236,10 @@
     if (!examKey) return;
     // m: the violation limit, left out at Aegis's default (and for exams made before there was one).
     const m = exam.maxViolations ?? DEFAULT_MAX_VIOLATIONS;
-    // d: only students' campus accounts, which Aegis checks when they sign in (and the rules when they start).
-    const text = await encryptForAegis({ v: 2, u: url, p: quit, k: examKey, d: STUDENT_DOMAIN, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
+    // d: only students' campus accounts, which Aegis checks when they sign in (and the rules when they start), and
+    // the teacher's own account, to try the exam. Aegis shows students only the domain.
+    const d = [STUDENT_DOMAIN, ...(user?.email ? [user.email.toLowerCase()] : [])];
+    const text = await encryptForAegis({ v: 2, u: url, p: quit, k: examKey, d, ...(m === DEFAULT_MAX_VIOLATIONS ? {} : { m }) });
     qr = renderSVG(text, { ecc: 'L', border: 2, pixelSize: 10 });
     // On the projector, show nothing but the code: full screen, and the tab named after the exam.
     savedTitle = document.title;
