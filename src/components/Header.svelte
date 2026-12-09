@@ -61,6 +61,13 @@
   const checkTitle = $derived(
     ['Check questions: review progress, answer key and repeated questions (Alt+C)', ...warnings.map((w) => `• ${w.text}`)].join('\n')
   );
+  // The quiz as an exam package (.aegis.json) for the exam software; only for accounts with exam access.
+  async function downloadExamPackage() {
+    const [{ examPackage }, { downloadText, slugify }] = await Promise.all([import('../lib/examsession.js'), import('../lib/download.js')]);
+    const quiz = $state.snapshot(app.quiz);
+    downloadText(JSON.stringify(examPackage(quiz.name, quiz.questions)), `${slugify(quiz.name)}.aegis.json`, 'application/json');
+  }
+
   // On the start screen no quiz is open yet, so there is nothing saved to report.
   const start = $derived(isStartScreen());
   const moreItems = $derived([
@@ -68,6 +75,7 @@
     { label: 'Quiz settings…', icon: Settings, hint: 'Ctrl+,', run: () => openModal('settings') },
     { label: 'Print, PDF or Word…', icon: Printer, hint: 'Ctrl+P', disabled: empty, run: () => openModal('print') },
     { label: 'Download a backup', icon: HardDriveDownload, disabled: empty, run: downloadBackup },
+    examAccess.allowed && { label: 'Download exam package', icon: QrCode, disabled: empty, run: downloadExamPackage },
     '-',
     { label: app.theme === 'dark' ? 'Light mode' : 'Dark mode', icon: app.theme === 'dark' ? Sun : Moon, run: toggleTheme },
     canFullscreen && { label: fullscreen ? 'Exit full screen' : 'Full screen', icon: fullscreen ? Minimize : Maximize, run: toggleFullscreen },

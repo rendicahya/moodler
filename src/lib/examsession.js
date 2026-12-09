@@ -68,6 +68,33 @@ export function buildExam(questions) {
   return { items, key, skipped };
 }
 
+/**
+ * The exam package other exam software imports: { format: 'aegis-exam', version: 1, exportedAt, title, items, key,
+ * skipped }. Questions it would refuse (fewer than 2 choices, no usable id) are left out and counted in `skipped`.
+ */
+export function examPackage(title, questions, now = new Date()) {
+  const built = buildExam(questions);
+  const okId = (id) => typeof id === 'string' && id && id.length <= 100 && !id.includes('/') && !/^__.*__$/.test(id);
+  const bad = new Set(built.items.filter((i) => !okId(i.id) || (i.kind === 'mc' && i.choices.length < 2)).map((i) => i.id));
+  const items = built.items.filter((i) => !bad.has(i.id));
+  const key = {};
+  let number = 0;
+  for (const i of items) {
+    if (i.kind === 'desc') continue;
+    const { multi, ...k } = built.key[i.id];
+    key[i.id] = { ...k, number: ++number, ...(i.kind === 'mc' ? { multi } : {}) };
+  }
+  return {
+    format: 'aegis-exam',
+    version: 1,
+    exportedAt: now.toISOString(),
+    title: String(title ?? '').trim().slice(0, 200),
+    items,
+    key,
+    skipped: built.skipped.length + bad.size,
+  };
+}
+
 const squash = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
 
 /** Whether a short answer matches an accepted answer as Moodle compares them: `*` matches anything. */

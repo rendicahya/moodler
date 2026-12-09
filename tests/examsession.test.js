@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createQuestion } from '../src/lib/model.js';
-import { buildExam, markAttempt, matchesShortAnswer, parseRoster, resultRows, resultSheets, attemptStatus } from '../src/lib/examsession.js';
+import { buildExam, examPackage, markAttempt, matchesShortAnswer, parseRoster, resultRows, resultSheets, attemptStatus } from '../src/lib/examsession.js';
 import { studentOrder, isStudentEmail } from '../src/lib/examshared.js';
 import { encryptForAegis, decryptForAegis, quitPasswordProof, fromBase64Url, toBase32, fromBase32, QR_SCHEME, newExamKey, examKeyHash } from '../src/lib/qrcrypt.js';
 import { writeXlsx, readXlsx, columnName } from '../src/lib/xlsx.js';
@@ -59,6 +59,20 @@ test('each student gets their own order, the same every time, with descriptions 
   const pinned = a.find((i) => i.choices?.some((c) => c.pin));
   assert.equal(pinned.choices.at(-1).pin, true);
   assert.deepEqual(studentOrder(items, 'x', { shuffleQuestions: false, shuffleAnswers: false }), items);
+});
+
+test('the exam package leaves out what its importer refuses and numbers the rest', () => {
+  const one = mc('One choice', [['only', 100]]);
+  const pkg = examPackage(' Quiz ', [...sample(), one], new Date(Date.UTC(2026, 11, 9)));
+  assert.equal(pkg.format, 'aegis-exam');
+  assert.equal(pkg.version, 1);
+  assert.equal(pkg.title, 'Quiz');
+  assert.equal(pkg.exportedAt, '2026-12-09T00:00:00.000Z');
+  assert.equal(pkg.skipped, 3);
+  assert.ok(!pkg.items.some((i) => i.id === one.id));
+  assert.deepEqual(Object.values(pkg.key).map((k) => k.number), [1, 2, 3]);
+  assert.equal(pkg.items.filter((i) => i.kind !== 'desc').length, Object.keys(pkg.key).length);
+  assert.ok(!('multi' in Object.values(pkg.key).find((k) => k.kind === 'sa')));
 });
 
 test("only students' campus accounts", () => {
