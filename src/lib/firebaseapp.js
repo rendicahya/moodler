@@ -1,4 +1,4 @@
-// The Firebase app shared by the cloud folders (cloud.js), exam sessions (examcloud.js) and the students' exam page.
+// The Firebase app of the cloud folders (cloud.js).
 // The web config identifies the project and is public by design; firestore.rules is what protects the data.
 
 export const CONFIG = {

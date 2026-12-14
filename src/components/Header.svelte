@@ -1,11 +1,10 @@
 <script>
   import { onMount } from 'svelte';
-  import { Sun, Moon, Maximize, Minimize, Undo2, Redo2, Upload, Download, FilePlus, Settings, CircleQuestionMark, Presentation, Printer, Sparkles, ListChecks, Cloud, CloudUpload, CloudCheck, RefreshCw, EllipsisVertical, HardDriveDownload, QrCode } from '@lucide/svelte';
+  import { Sun, Moon, Maximize, Minimize, Undo2, Redo2, Upload, Download, FilePlus, Settings, CircleQuestionMark, Presentation, Printer, Sparkles, ListChecks, Cloud, CloudUpload, CloudCheck, RefreshCw, EllipsisVertical, HardDriveDownload } from '@lucide/svelte';
   import QuizTabs from './QuizTabs.svelte';
   import ContextMenu from './ui/ContextMenu.svelte';
   import { app, library, history, backup, REMIND_AFTER, undo, redo, toggleTheme, openModal, newQuiz, downloadBackup, isStartScreen } from '../lib/store.svelte.js';
   import { sync, editedSinceUpload, autoBlocked, uploadChanges } from '../lib/cloudsync.svelte.js';
-  import { examAccess } from '../lib/examaccess.svelte.js';
   import { appUpdate, applyUpdate } from '../lib/pwa.svelte.js';
   import { checkWarnings } from '../lib/checks.js';
 
@@ -61,13 +60,6 @@
   const checkTitle = $derived(
     ['Check questions: review progress, answer key and repeated questions (Alt+C)', ...warnings.map((w) => `• ${w.text}`)].join('\n')
   );
-  // The quiz as an exam package (.aegis.json) for the exam software; only for accounts with exam access.
-  async function downloadExamPackage() {
-    const [{ examPackage }, { downloadText, slugify }] = await Promise.all([import('../lib/examsession.js'), import('../lib/download.js')]);
-    const quiz = $state.snapshot(app.quiz);
-    downloadText(JSON.stringify(examPackage(quiz.name, quiz.questions)), `${slugify(quiz.name)}.aegis.json`, 'application/json');
-  }
-
   // On the start screen no quiz is open yet, so there is nothing saved to report.
   const start = $derived(isStartScreen());
   const moreItems = $derived([
@@ -75,7 +67,6 @@
     { label: 'Quiz settings…', icon: Settings, hint: 'Ctrl+,', run: () => openModal('settings') },
     { label: 'Print, PDF or Word…', icon: Printer, hint: 'Ctrl+P', disabled: empty, run: () => openModal('print') },
     { label: 'Download a backup', icon: HardDriveDownload, disabled: empty, run: downloadBackup },
-    examAccess.allowed && { label: 'Download exam package', icon: QrCode, disabled: empty, run: downloadExamPackage },
     '-',
     { label: app.theme === 'dark' ? 'Light mode' : 'Dark mode', icon: app.theme === 'dark' ? Sun : Moon, keepOpen: true, run: toggleTheme },
     canFullscreen && { label: fullscreen ? 'Exit full screen' : 'Full screen', icon: fullscreen ? Minimize : Maximize, keepOpen: true, run: toggleFullscreen },
@@ -165,9 +156,6 @@
     </button>
     <button class="btn btn-soft hide-xs" title="Generate questions with AI: write a prompt for an AI chatbot (Alt+G)" aria-label="Generate questions with AI" onclick={() => openModal('ai-prompt')}><Sparkles size={16} /><span class="btn-text">AI</span></button>
     <span class="divider"></span>
-    {#if examAccess.allowed}
-      <button class="btn btn-soft hide-xs" title="Exams: classes, exam sessions with a QR code, and the students' marks" aria-label="Exams" onclick={() => openModal('exams')}><QrCode size={16} /><span class="btn-text">Exams</span></button>
-    {/if}
     <!-- Cloud, with the Save button of a quiz that is in the cloud after it -->
     <button class="btn btn-soft hide-xs" title="Cloud: keep your quizzes in your private cloud folders and open them on any device" aria-label="Cloud" onclick={() => openModal('cloud')}><Cloud size={16} /><span class="btn-text">Cloud</span></button>
     {#if inCloud || sync.busy}
