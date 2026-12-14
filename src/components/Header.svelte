@@ -77,8 +77,8 @@
     { label: 'Download a backup', icon: HardDriveDownload, disabled: empty, run: downloadBackup },
     examAccess.allowed && { label: 'Download exam package', icon: QrCode, disabled: empty, run: downloadExamPackage },
     '-',
-    { label: app.theme === 'dark' ? 'Light mode' : 'Dark mode', icon: app.theme === 'dark' ? Sun : Moon, run: toggleTheme },
-    canFullscreen && { label: fullscreen ? 'Exit full screen' : 'Full screen', icon: fullscreen ? Minimize : Maximize, run: toggleFullscreen },
+    { label: app.theme === 'dark' ? 'Light mode' : 'Dark mode', icon: app.theme === 'dark' ? Sun : Moon, keepOpen: true, run: toggleTheme },
+    canFullscreen && { label: fullscreen ? 'Exit full screen' : 'Full screen', icon: fullscreen ? Minimize : Maximize, keepOpen: true, run: toggleFullscreen },
     '-',
     { label: 'Help & shortcuts', icon: CircleQuestionMark, run: () => openModal('help') },
   ].filter(Boolean));

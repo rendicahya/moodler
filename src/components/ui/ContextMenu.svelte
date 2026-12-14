@@ -3,7 +3,7 @@
   import { ChevronRight } from '@lucide/svelte';
 
   /**
-   * A right-click menu at (x, y). `items` holds { label, icon, run, danger?, disabled?, hint? (a shortcut) } and '-' for a separator. An item
+   * A right-click menu at (x, y). `items` holds { label, icon, run, danger?, disabled?, hint? (a shortcut), keepOpen? } and '-' for a separator. An item
    * with `items` instead of `run` opens a submenu of those items beside it (one level deep).
    * It closes on a click elsewhere, Escape, Tab, scrolling or when the window loses focus.
    */
@@ -46,11 +46,18 @@
     if (refocus) anchor?.focus();
   }
 
+  // A `keepOpen` item (a toggle) runs without closing the menu. Full screen resizes the window, so resizes just after one are ignored.
+  let holdUntil = 0;
   function choose(item, e) {
     if (item.items) return openSub(item, e.currentTarget, e.detail === 0);
+    if (item.keepOpen) {
+      holdUntil = performance.now() + 1500;
+      return item.run();
+    }
     onclose();
     item.run();
   }
+  const resized = () => performance.now() > holdUntil && onclose();
 
   function onkeydown(e) {
     const inSub = subEl?.contains(document.activeElement);
@@ -85,7 +92,7 @@
   const outside = (e) => !menu?.contains(e.target) && onclose();
 </script>
 
-<svelte:window onpointerdown={outside} onwheel={outside} onblur={onclose} onresize={onclose} />
+<svelte:window onpointerdown={outside} onwheel={outside} onblur={onclose} onresize={resized} />
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div class="menu" role="menu" tabindex="-1" bind:this={menu} style:left="{left}px" style:top="{top}px" {onkeydown} oncontextmenu={(e) => e.preventDefault()}>
