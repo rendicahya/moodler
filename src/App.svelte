@@ -197,7 +197,8 @@
       openModal('find');
     } else if (mod && e.key === ',') {
       e.preventDefault();
-      openModal('settings');
+      // No quiz is open on the start screen, so there are no settings to change.
+      if (!start) openModal('settings');
     } else if (e.altKey && !mod && /^[1-9]$/.test(e.key)) {
       // Like a browser: Alt+1–8 open that tab, Alt+9 the last one.
       e.preventDefault();

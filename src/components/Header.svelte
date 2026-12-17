@@ -64,7 +64,7 @@
   const start = $derived(isStartScreen());
   const moreItems = $derived([
     { label: 'New quiz', icon: FilePlus, hint: 'Alt+Shift+N', run: newQuiz },
-    { label: 'Quiz settings…', icon: Settings, hint: 'Ctrl+,', run: () => openModal('settings') },
+    { label: 'Quiz settings…', icon: Settings, hint: 'Ctrl+,', disabled: start, run: () => openModal('settings') },
     { label: 'Print, PDF or Word…', icon: Printer, hint: 'Ctrl+P', disabled: empty, run: () => openModal('print') },
     { label: 'Download a backup', icon: HardDriveDownload, disabled: empty, run: downloadBackup },
     '-',
